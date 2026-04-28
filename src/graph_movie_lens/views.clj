@@ -14,21 +14,21 @@
    [:a {:href "/" :class ["font-bold" "text-lg"]} "🎬 MovieLens CF"]
    [:div {:class ["flex" "gap-4" "items-center"]}
     (if user
-      [:<>
-       [:span {:class ["text-slate-300" "text-sm"]} (:email user)]
-       [:form {:method "post" :action "/logout"}
-        (csrf-input)
-        [:button {:type "submit"
-                  :class ["text-sm" "bg-slate-700" "hover:bg-slate-600"
-                          "px-3" "py-1" "rounded"]}
-         "Sign out"]]]
-      [:<>
-       [:a {:href "/login"
-            :class ["text-sm" "hover:text-slate-300"]} "Sign in"]
-       [:a {:href "/signup"
-            :class ["text-sm" "bg-emerald-600" "hover:bg-emerald-500"
-                    "px-3" "py-1" "rounded"]}
-        "Sign up"]])]])
+      (list
+        [:span {:class ["text-slate-300" "text-sm"]} (:email user)]
+        [:form {:method "post" :action "/logout"}
+         (csrf-input)
+         [:button {:type "submit"
+                   :class ["text-sm" "bg-slate-700" "hover:bg-slate-600"
+                           "px-3" "py-1" "rounded"]}
+          "Sign out"]])
+      (list
+        [:a {:href "/login"
+             :class ["text-sm" "hover:text-slate-300"]} "Sign in"]
+        [:a {:href "/signup"
+             :class ["text-sm" "bg-emerald-600" "hover:bg-emerald-500"
+                     "px-3" "py-1" "rounded"]}
+         "Sign up"]))]])
 
 (defn base
   "Base HTML page layout with nav bar."
@@ -109,17 +109,17 @@
   [user recs rated-movies]
   (base user
     (if user
-      [:<>
-       [:h2 {:class ["text-2xl" "font-bold" "mb-4"]} "Recommended for You"]
-       (recommendations-div recs user)
-       (when (seq rated-movies)
-         [:<>
-          [:h2 {:class ["text-2xl" "font-bold" "mt-8" "mb-4"]} "Your Ratings"]
-          [:ul {:class ["bg-white" "rounded-lg" "border" "border-slate-200" "p-4"]}
-           (map rated-movie-row rated-movies)]])]
-      [:<>
-       [:h2 {:class ["text-2xl" "font-bold" "mb-4"]} "Top Rated Movies"]
-       (recommendations-div recs nil)])))
+      (list
+        [:h2 {:class ["text-2xl" "font-bold" "mb-4"]} "Recommended for You"]
+        (recommendations-div recs user)
+        (when (seq rated-movies)
+          (list
+            [:h2 {:class ["text-2xl" "font-bold" "mt-8" "mb-4"]} "Your Ratings"]
+            [:ul {:class ["bg-white" "rounded-lg" "border" "border-slate-200" "p-4"]}
+             (map rated-movie-row rated-movies)])))
+      (list
+        [:h2 {:class ["text-2xl" "font-bold" "mb-4"]} "Top Rated Movies"]
+        (recommendations-div recs nil)))))
 
 (defn- auth-form-page [title action button-text errors fields]
   (base nil
@@ -139,27 +139,27 @@
        button-text]]]))
 
 (defn- input-field [id label input-type]
-  [:<>
-   [:label {:for id :class ["block" "text-sm" "font-medium" "mb-1"]} label]
-   [:input {:type input-type :id id :name id :required true
-            :class ["w-full" "border" "border-slate-300" "rounded" "px-3" "py-2"
-                    "mb-4" "focus:outline-none" "focus:ring-2" "focus:ring-slate-400"]}]])
+  (list
+    [:label {:for id :class ["block" "text-sm" "font-medium" "mb-1"]} label]
+    [:input {:type input-type :id id :name id :required true
+             :class ["w-full" "border" "border-slate-300" "rounded" "px-3" "py-2"
+                     "mb-4" "focus:outline-none" "focus:ring-2" "focus:ring-slate-400"]}]))
 
 (defn signup-page
   "Sign-up form page."
   [errors]
   (auth-form-page "Create Account" "/signup" "Sign up" errors
-    [:<>
-     (input-field "email" "Email" "email")
-     (input-field "password" "Password (min 8 chars)" "password")]))
+    (list
+      (input-field "email" "Email" "email")
+      (input-field "password" "Password (min 8 chars)" "password"))))
 
 (defn login-page
   "Sign-in form page."
   [errors]
   (auth-form-page "Sign In" "/login" "Sign in" errors
-    [:<>
-     (input-field "email" "Email" "email")
-     (input-field "password" "Password" "password")]))
+    (list
+      (input-field "email" "Email" "email")
+      (input-field "password" "Password" "password"))))
 
 (defn error-page
   "Generic error page."
