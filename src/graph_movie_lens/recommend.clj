@@ -14,7 +14,7 @@
        "WITH m, avg(r.rating) AS avg_rating, count(r) AS cnt "
        "WHERE cnt >= 10 "
        "RETURN m.movie_id AS movie_id, m.title AS title, avg_rating "
-       "ORDER BY avg_rating DESC LIMIT 20"))
+       "ORDER BY avg_rating DESC, m.movie_id ASC LIMIT 20"))
 
 (defn- cf-cypher [uid]
   (str "MATCH (target:User {user_id: '" uid "'})-[:RATED]->(m:Movie)"
@@ -27,7 +27,7 @@
        "WHERE NOT EXISTS { MATCH (t2:User {user_id: '" uid "'})-[:RATED]->(rec) } "
        "RETURN rec.movie_id AS movie_id, rec.title AS title, "
        "       avg(r.rating) AS avg_rating "
-       "ORDER BY avg_rating DESC LIMIT 20"))
+       "ORDER BY avg_rating DESC, movie_id ASC LIMIT 20"))
 
 (defn- rated-cypher [uid]
   (str "MATCH (u:User {user_id: '" uid "'})-[r:RATED]->(m:Movie) "

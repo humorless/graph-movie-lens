@@ -17,6 +17,8 @@
               :post {:handler handlers/login-submit-handler}}]
    ["/logout" {:name ::logout
                :post {:handler handlers/logout-handler}}]
+   ["/ratings" {:name ::ratings
+               :get {:handler handlers/ratings-handler}}]
    ["/recommendations" {:name ::recommendations
                         :get {:handler handlers/recommendations-handler}
                         :responses {200 {:body string?}}}]

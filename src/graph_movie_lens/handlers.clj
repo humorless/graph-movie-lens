@@ -18,13 +18,11 @@
 
 (defn home-handler [request]
   (let [{:keys [graph-db]} (:context request)
-        user   (auth/current-user request)
-        recs   (if user
-                 (recommend/get-user-recs graph-db (auth/app-user-id user))
-                 (recommend/get-guest-recs))
-        rated  (when user
-                 (recommend/get-user-rated-movies graph-db (auth/app-user-id user)))]
-    (reitit-extras/render-html (views/home-page user recs rated))))
+        user (auth/current-user request)
+        recs (if user
+               (recommend/get-user-recs graph-db (auth/app-user-id user))
+               (recommend/get-guest-recs))]
+    (reitit-extras/render-html (views/home-page user recs))))
 
 ;; Auth — sign-up
 
@@ -79,6 +77,16 @@
 (defn logout-handler [_]
   (-> (response/redirect "/")
       (auth/logout!)))
+
+;; Ratings page
+
+(defn ratings-handler [request]
+  (let [user (auth/current-user request)]
+    (if-not user
+      (response/redirect "/login")
+      (let [{:keys [graph-db]} (:context request)
+            rated (recommend/get-user-rated-movies graph-db (auth/app-user-id user))]
+        (reitit-extras/render-html (views/ratings-page user rated))))))
 
 ;; Recommendations (HTMX partial)
 
