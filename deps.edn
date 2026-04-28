@@ -12,6 +12,10 @@
         io.github.abogoyavlensky/reitit-extras {:mvn/version "0.2.2"}
         ring/ring-jetty-adapter {:mvn/version "1.14.2"}
         io.github.abogoyavlensky/manifest-edn {:mvn/version "0.1.1"}
+        ; graph db
+        com.ladybugdb/lbug {:mvn/version "0.15.4"}
+        ; auth
+        buddy/buddy-hashers {:mvn/version "2.0.167"}
         ; db
         hikari-cp/hikari-cp {:mvn/version "3.3.0"}
         org.xerial/sqlite-jdbc {:mvn/version "3.50.3.0"}

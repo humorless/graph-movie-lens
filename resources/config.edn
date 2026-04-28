@@ -2,6 +2,14 @@
  {:jdbc-url #profile {:default "jdbc:sqlite:db/graph-movie-lens.sqlite"
                       :test "jdbc:sqlite::memory:"}}
 
+ :graph-movie-lens.graph/graph-db
+ {:db-path #profile {:default "db/graph-movie-lens.lbug"
+                     :test ":memory:"}}
+
+ :graph-movie-lens.recommend/engine
+ {:graph-db #ig/ref :graph-movie-lens.graph/graph-db
+  :interval-ms 5000}
+
  :graph-movie-lens.server/server
  {:options {:port #profile {:default 8000
                             :prod 80
@@ -12,4 +20,6 @@
                                     :dev true}
             :cache-assets? #profile {:default false
                                      :prod true}}
-  :db #ig/ref :graph-movie-lens.db/db}}
+  :db #ig/ref :graph-movie-lens.db/db
+  :graph-db #ig/ref :graph-movie-lens.graph/graph-db
+  :engine #ig/ref :graph-movie-lens.recommend/engine}}

@@ -42,7 +42,9 @@
                 [:cache-control {:optional true} string?]]]
               [:db [:fn
                     {:error/message "Invalid datasource type"}
-                    #(instance? HikariDataSource %)]]]}))
+                    #(instance? HikariDataSource %)]]
+              [:graph-db any?]
+              [:engine any?]]}))
 
 (defn ring-handler
   "Return main application handler for server-side rendering."

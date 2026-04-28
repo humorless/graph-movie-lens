@@ -1,65 +1,169 @@
 (ns graph-movie-lens.views
-  (:require [manifest-edn.core :as manifest]))
+  "Hiccup HTML views: layout, auth forms, recommendations, and rating UI."
+  (:require [manifest-edn.core :as manifest]
+            [ring.middleware.anti-forgery :refer [*anti-forgery-token*]]))
+
+(defn- csrf-input []
+  [:input {:type "hidden"
+           :name "__anti-forgery-token"
+           :value *anti-forgery-token*}])
+
+(defn- nav-bar [user]
+  [:nav {:class ["bg-slate-900" "text-white" "px-6" "py-3" "flex"
+                 "items-center" "justify-between"]}
+   [:a {:href "/" :class ["font-bold" "text-lg"]} "🎬 MovieLens CF"]
+   [:div {:class ["flex" "gap-4" "items-center"]}
+    (if user
+      [:<>
+       [:span {:class ["text-slate-300" "text-sm"]} (:email user)]
+       [:form {:method "post" :action "/logout"}
+        (csrf-input)
+        [:button {:type "submit"
+                  :class ["text-sm" "bg-slate-700" "hover:bg-slate-600"
+                          "px-3" "py-1" "rounded"]}
+         "Sign out"]]]
+      [:<>
+       [:a {:href "/login"
+            :class ["text-sm" "hover:text-slate-300"]} "Sign in"]
+       [:a {:href "/signup"
+            :class ["text-sm" "bg-emerald-600" "hover:bg-emerald-500"
+                    "px-3" "py-1" "rounded"]}
+        "Sign up"]])]])
 
 (defn base
-  "Base component for html page."
-  [content]
-  [:html
-   {:lang "en"}
+  "Base HTML page layout with nav bar."
+  [user & content]
+  [:html {:lang "en"}
    [:head
     [:meta {:charset "UTF-8"}]
     [:meta {:name "viewport"
-            :content "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0"}]
-    [:meta {:name "msapplication-TileColor"
-            :content "#ffffff"}]
-    [:link {:rel "manifest"
-            :href "/assets/manifest.json"}]
-    [:link {:rel "icon"
-            :href (manifest/asset "images/icon@32px.png")}]
-    [:link {:rel "icon"
-            :href (manifest/asset "images/icon.svg")
-            :type "image/svg+xml"}]
-    [:link {:rel "apple-touch-icon"
-            :sizes "180x180"
-            :href (manifest/asset "images/icon@180px.png")}]
+            :content "width=device-width, initial-scale=1"}]
     [:link {:type "text/css"
             :href (manifest/asset "css/output.css")
             :rel "stylesheet"}]
-    [:title "Clojure Stack Lite | A Template for Clojure Projects"]]
-   [:body
-    content
+    [:title "MovieLens CF Recommender"]]
+   [:body {:class ["bg-slate-50" "text-slate-800" "min-h-screen"]}
+    (nav-bar user)
+    [:main {:class ["container" "mx-auto" "px-4" "py-8" "max-w-4xl"]}
+     content]
     [:script {:type "text/javascript"
               :src (manifest/asset "js/htmx.min.js")
-              :defer true}]
-    [:script {:type "text/javascript"
-              :src (manifest/asset "js/alpinejs.min.js")
               :defer true}]]])
 
-(defn error-page
-  [text]
-  (base
-    [:div {:class ["mt-56"]}
-     [:div {:class ["mx-auto" "text-center"]}
-      [:h1 {:class ["text-5xl"]} text]]]))
+(defn- star-rating-form [movie-id]
+  [:form {:hx-post "/rate"
+          :hx-swap "outerHTML"
+          :hx-target (str "#movie-" movie-id)
+          :class ["flex" "gap-1" "mt-2"]}
+   (csrf-input)
+   [:input {:type "hidden" :name "movie-id" :value movie-id}]
+   (for [star (range 1 6)]
+     [:button {:type "submit"
+               :name "rating"
+               :value (str star)
+               :class ["text-xl" "hover:scale-110" "transition-transform"
+                       "cursor-pointer"]}
+      "★"])])
 
-(def home-page
-  (base
-    ; ========= TODO: Update home page  ========================
-    [:div
-     {:class ["text-slate-800" "min-h-screen" "flex" "flex-col"]}
-     [:main {:class ["flex-grow" "flex" "items-center" "justify-center"]}
-      [:div {:class ["container" "mx-auto" "px-4" "max-w-4xl" "text-center"]}
-       [:h1 {:class ["text-6xl" "font-bold" "mb-6" "text-slate-900"]} "Welcome to "
-        [:span {:class ["bg-gradient-to-r" "from-emerald-400" "to-sky-400" "bg-clip-text" "text-transparent" "relative"]}
-         "Clojure Stack Lite"]]
-       [:p {:class ["text-2xl" "mb-10" "text-slate-600"]} "A lightweight, modern template to jumpstart your Clojure project"]
-       [:p {:class ["text-lg" "mb-12" "text-slate-500"]}
-        "To begin, modify the existing view in " [:code {:class ["bg-slate-100" "px-1" "rounded"]} "src/graph_movie_lens/views/home.clj"]
-        " or add a new route in " [:code {:class ["bg-slate-100" "px-1" "rounded"]} "src/graph_movie_lens/routes.clj"]
-        " and define a handler in " [:code {:class ["bg-slate-100" "px-1" "rounded"]} "src/graph_movie_lens/handlers.clj"]]
-       [:div {:class ["mb-16"]}
-        [:a {:class ["bg-slate-900" "hover:bg-slate-800" "text-white" "font-medium" "py-3" "px-8" "rounded-lg" "transition-colors" "duration-200" "mr-4"]
-             :href "https://stack.bogoyavlensky.com/docs/lite/tutorial"
-             :target "_blank"} "Get Started"]]]]
-     [:footer {:class ["py-6" "text-center" "text-sm" "text-slate-500"]}
-      [:p "Made with ❤️ for the Clojure community"]]]))
+(defn- movie-card [movie user]
+  [:div {:id (str "movie-" (:movie-id movie))
+         :class ["bg-white" "border" "border-slate-200" "rounded-lg"
+                 "p-4" "shadow-sm"]}
+   [:h3 {:class ["font-semibold" "text-slate-900"]} (:title movie)]
+   (when user
+     (star-rating-form (:movie-id movie)))
+   (when-not user
+     [:p {:class ["text-sm" "text-slate-500" "mt-1"]}
+      (str "Avg rating: " (format "%.2f" (double (:avg-rating movie))))])])
+
+(defn recommendation-list
+  "HTML fragment for the recommendation list — used as HTMX partial."
+  [recs user]
+  (if (seq recs)
+    [:div {:class ["grid" "gap-3"]}
+     (for [m recs]
+       (movie-card m user))]
+    [:p {:class ["text-slate-500" "italic"]}
+     (if user
+       "No recommendations yet — rate a few movies to get started!"
+       "No top-rated movies found.")]))
+
+(defn recommendations-div
+  "Recommendations section with HTMX 5-second auto-refresh."
+  [recs user]
+  [:div#recommendations
+   {:hx-get "/recommendations"
+    :hx-trigger "every 5s"
+    :hx-swap "innerHTML"
+    :hx-target "#recommendations"}
+   (recommendation-list recs user)])
+
+(defn- rated-movie-row [{:keys [title rating]}]
+  [:li {:class ["flex" "justify-between" "py-2" "border-b" "border-slate-100"]}
+   [:span title]
+   [:span {:class ["text-yellow-500"]}
+    (apply str (repeat rating "★"))]])
+
+(defn home-page
+  "Full home page. Shows top-rated for guests; rated + CF recs for logged-in users."
+  [user recs rated-movies]
+  (base user
+    (if user
+      [:<>
+       [:h2 {:class ["text-2xl" "font-bold" "mb-4"]} "Recommended for You"]
+       (recommendations-div recs user)
+       (when (seq rated-movies)
+         [:<>
+          [:h2 {:class ["text-2xl" "font-bold" "mt-8" "mb-4"]} "Your Ratings"]
+          [:ul {:class ["bg-white" "rounded-lg" "border" "border-slate-200" "p-4"]}
+           (map rated-movie-row rated-movies)]])]
+      [:<>
+       [:h2 {:class ["text-2xl" "font-bold" "mb-4"]} "Top Rated Movies"]
+       (recommendations-div recs nil)])))
+
+(defn- auth-form-page [title action button-text errors fields]
+  (base nil
+    [:div {:class ["max-w-sm" "mx-auto" "mt-16"]}
+     [:h1 {:class ["text-2xl" "font-bold" "mb-6"]} title]
+     (when (seq errors)
+       [:div {:class ["bg-red-50" "border" "border-red-200" "rounded" "p-3" "mb-4"]}
+        (for [e errors]
+          [:p {:class ["text-red-700" "text-sm"]} e])])
+     [:form {:method "post" :action action
+             :class ["bg-white" "border" "border-slate-200" "rounded-lg" "p-6" "shadow-sm"]}
+      (csrf-input)
+      fields
+      [:button {:type "submit"
+                :class ["w-full" "bg-slate-900" "hover:bg-slate-800" "text-white"
+                        "py-2" "rounded" "mt-4"]}
+       button-text]]]))
+
+(defn- input-field [id label input-type]
+  [:<>
+   [:label {:for id :class ["block" "text-sm" "font-medium" "mb-1"]} label]
+   [:input {:type input-type :id id :name id :required true
+            :class ["w-full" "border" "border-slate-300" "rounded" "px-3" "py-2"
+                    "mb-4" "focus:outline-none" "focus:ring-2" "focus:ring-slate-400"]}]])
+
+(defn signup-page
+  "Sign-up form page."
+  [errors]
+  (auth-form-page "Create Account" "/signup" "Sign up" errors
+    [:<>
+     (input-field "email" "Email" "email")
+     (input-field "password" "Password (min 8 chars)" "password")]))
+
+(defn login-page
+  "Sign-in form page."
+  [errors]
+  (auth-form-page "Sign In" "/login" "Sign in" errors
+    [:<>
+     (input-field "email" "Email" "email")
+     (input-field "password" "Password" "password")]))
+
+(defn error-page
+  "Generic error page."
+  [text]
+  (base nil
+    [:div {:class ["mt-56" "text-center"]}
+     [:h1 {:class ["text-5xl"]} text]]))
