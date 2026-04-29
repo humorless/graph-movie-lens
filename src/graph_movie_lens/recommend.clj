@@ -1,10 +1,13 @@
 (ns graph-movie-lens.recommend
   "CF recommendation engine: background recomputation and recommendations cache."
-  (:require [clojure.tools.logging :as log]
+  (:require [clojure.string :as str]
+            [clojure.tools.logging :as log]
             [integrant-extras.core :as ig-extras]
             [integrant.core :as ig]
             [graph-movie-lens.graph :as graph])
   (:import [java.util.concurrent Executors TimeUnit]))
+
+(def ^:private page-size 20)
 
 (def ^:private recs-cache
   (atom {:guest []}))
@@ -13,8 +16,8 @@
   (str "MATCH (u:User)-[r:RATED]->(m:Movie) "
        "WITH m, avg(r.rating) AS avg_rating, count(r) AS cnt "
        "WHERE cnt >= 10 "
-       "RETURN m.movie_id AS movie_id, m.title AS title, avg_rating "
-       "ORDER BY avg_rating DESC, m.movie_id ASC LIMIT 20"))
+       "RETURN m.movie_id AS movie_id, m.title AS title, m.genres AS genres, avg_rating "
+       "ORDER BY avg_rating DESC, m.movie_id ASC LIMIT 60"))
 
 (defn- cf-cypher [uid]
   (str "MATCH (target:User {user_id: '" uid "'})-[:RATED]->(m:Movie)"
@@ -25,9 +28,9 @@
        "WITH neighbor "
        "MATCH (neighbor)-[r:RATED]->(rec:Movie) "
        "WHERE NOT EXISTS { MATCH (t2:User {user_id: '" uid "'})-[:RATED]->(rec) } "
-       "RETURN rec.movie_id AS movie_id, rec.title AS title, "
+       "RETURN rec.movie_id AS movie_id, rec.title AS title, rec.genres AS genres, "
        "       avg(r.rating) AS avg_rating "
-       "ORDER BY avg_rating DESC, movie_id ASC LIMIT 20"))
+       "ORDER BY avg_rating DESC, movie_id ASC LIMIT 60"))
 
 (defn- rated-cypher [uid]
   (str "MATCH (u:User {user_id: '" uid "'})-[r:RATED]->(m:Movie) "
@@ -86,6 +89,33 @@
   [graph-db user-id]
   (graph/with-conn graph-db
     (fn [conn] (graph/run-query conn (rated-cypher user-id)))))
+
+(defn- filter-by-genre [recs genre]
+  (if (str/blank? genre)
+    recs
+    (filter #(str/includes? (str (:genres %)) genre) recs)))
+
+(defn page-recs
+  "Filter and paginate a recommendations list.
+   Returns {:recs page-vec :has-more bool :next-offset int}."
+  [all-recs genre offset]
+  (let [filtered (vec (filter-by-genre all-recs genre))
+        n        (count filtered)
+        start    (min offset n)
+        end      (min (+ start page-size) n)]
+    {:recs        (subvec filtered start end)
+     :has-more    (> n end)
+     :next-offset end}))
+
+(defn get-recs-page
+  "Return a paginated, genre-filtered page of recommendations from the cache."
+  [graph-db user-id genre offset]
+  (page-recs (get-user-recs graph-db user-id) genre offset))
+
+(defn get-guest-recs-page
+  "Return a paginated, genre-filtered page of guest recommendations from the cache."
+  [genre offset]
+  (page-recs (get-guest-recs) genre offset))
 
 (defn invalidate-user!
   "Remove a user's recommendation cache so the next call fetches fresh data."

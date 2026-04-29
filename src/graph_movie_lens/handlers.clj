@@ -18,11 +18,12 @@
 
 (defn home-handler [request]
   (let [{:keys [graph-db]} (:context request)
-        user (auth/current-user request)
-        recs (if user
-               (recommend/get-user-recs graph-db (auth/app-user-id user))
-               (recommend/get-guest-recs))]
-    (reitit-extras/render-html (views/home-page user recs))))
+        user     (auth/current-user request)
+        all-recs (if user
+                   (recommend/get-user-recs graph-db (auth/app-user-id user))
+                   (recommend/get-guest-recs))
+        {:keys [recs has-more next-offset]} (recommend/page-recs all-recs "" 0)]
+    (reitit-extras/render-html (views/home-page user all-recs recs has-more next-offset))))
 
 ;; Auth — sign-up
 
@@ -92,11 +93,16 @@
 
 (defn recommendations-handler [request]
   (let [{:keys [graph-db]} (:context request)
-        user (auth/current-user request)
-        recs (if user
-               (recommend/get-user-recs graph-db (auth/app-user-id user))
-               (recommend/get-guest-recs))]
-    (reitit-extras/render-html (views/recommendation-list recs user))))
+        user   (auth/current-user request)
+        genre  (get-in request [:params :genre] "")
+        offset (try (Integer/parseInt (get-in request [:params :offset] "0"))
+                    (catch Exception _ 0))
+        {:keys [recs has-more next-offset]}
+        (if user
+          (recommend/get-recs-page graph-db (auth/app-user-id user) genre offset)
+          (recommend/get-guest-recs-page genre offset))]
+    (reitit-extras/render-html
+      (views/recommendation-fragment recs user has-more genre next-offset))))
 
 ;; Rating
 
@@ -119,5 +125,7 @@
                        "(m:Movie {movie_id: '" movie-id "'}) "
                        "CREATE (u)-[:RATED {rating: " rating-int "}]->(m)"))))
             (recommend/invalidate-user! uid)
-            (let [recs (recommend/get-user-recs graph-db uid)]
-              (reitit-extras/render-html (views/recommendation-list recs user)))))))))
+            (let [{:keys [recs has-more next-offset]}
+                  (recommend/get-recs-page graph-db uid "" 0)]
+              (reitit-extras/render-html
+                (views/recommendation-fragment recs user has-more "" next-offset)))))))))

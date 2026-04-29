@@ -1,6 +1,7 @@
 (ns graph-movie-lens.views
   "Hiccup HTML views: layout, auth forms, recommendations, and rating UI."
-  (:require [manifest-edn.core :as manifest]
+  (:require [clojure.string :as str]
+            [manifest-edn.core :as manifest]
             [ring.middleware.anti-forgery :refer [*anti-forgery-token*]]))
 
 (def ^:private rating-labels
@@ -62,8 +63,8 @@
 
 (defn- rating-form [movie-id]
   [:form {:hx-post "/rate"
-          :hx-swap "outerHTML"
-          :hx-target (str "#movie-" movie-id)
+          :hx-swap "innerHTML"
+          :hx-target "#rec-list"
           :class ["mt-3"]}
    (csrf-input)
    [:input {:type "hidden" :name "movie-id" :value movie-id}]
@@ -82,6 +83,14 @@
        [:span {:class ["text-xs" "text-slate-400"]}
         (rating-labels n)]])]])
 
+(defn- genre-badges [genres-str]
+  (when (seq genres-str)
+    [:div {:class ["flex" "flex-wrap" "gap-1" "mt-2"]}
+     (for [g (str/split genres-str #",")]
+       [:span {:class ["text-xs" "px-2" "py-0.5" "rounded-full"
+                       "bg-slate-100" "text-slate-500"]}
+        g])]))
+
 (defn- movie-card [movie user]
   (let [movie-id (:movie-id movie)]
     [:div {:id (str "movie-" movie-id)
@@ -96,6 +105,7 @@
                   :class ["text-sm" "text-emerald-600" "hover:text-emerald-800"
                           "font-medium" "shrink-0" "ml-4" "cursor-pointer"]}
          "評分"])]
+     (genre-badges (:genres movie))
      (when user
        [:div {:x-show "open"}
         (rating-form movie-id)])
@@ -103,47 +113,111 @@
        [:p {:class ["text-sm" "text-slate-500" "mt-1"]}
         (str "平均評分：" (format "%.2f" (double (:avg-rating movie))))])]))
 
-(defn recommendation-list
-  "HTML fragment for the recommendation list — used as HTMX partial."
-  [recs user]
+(defn- js-escape [s]
+  (str/replace s "'" "\\'"))
+
+(defn- available-genres [all-recs]
+  (->> all-recs
+       (mapcat #(when (seq (:genres %)) (str/split (:genres %) #",")))
+       distinct
+       sort))
+
+(defn- chip-active-class [active-expr]
+  (str "{'border-emerald-500 bg-emerald-50 text-emerald-700': "
+       active-expr
+       ", 'border-slate-300 text-slate-500 bg-white hover:border-emerald-400"
+       " hover:text-emerald-600': !(" active-expr ")}"))
+
+(defn- genre-chips [all-recs]
+  (let [genres (available-genres all-recs)]
+    (when (seq genres)
+      [:div {:class ["flex" "flex-wrap" "gap-2"]}
+       [:button {:hx-get "/recommendations"
+                 :hx-target "#rec-list"
+                 :hx-swap "innerHTML"
+                 "@click" "activeGenre = ''"
+                 ":class" (chip-active-class "activeGenre === ''")
+                 :class ["text-sm" "px-3" "py-1" "rounded-full" "border"
+                         "cursor-pointer" "transition-colors"]}
+        "全部"]
+       (for [g genres]
+         [:button {:hx-get (str "/recommendations?genre="
+                                (java.net.URLEncoder/encode g "UTF-8"))
+                   :hx-target "#rec-list"
+                   :hx-swap "innerHTML"
+                   "@click" (str "activeGenre = '" (js-escape g) "'")
+                   ":class" (chip-active-class
+                               (str "activeGenre === '" (js-escape g) "'"))
+                   :class ["text-sm" "px-3" "py-1" "rounded-full" "border"
+                           "cursor-pointer" "transition-colors"]}
+          g])])))
+
+(defn- load-more-zone
+  ([has-more genre next-offset] (load-more-zone has-more genre next-offset false))
+  ([has-more genre next-offset oob?]
+   (let [attrs (cond-> {:id "load-more-zone"}
+                 oob? (assoc :hx-swap-oob "true"))
+         url   (str "/recommendations?"
+                    (when (seq genre)
+                      (str "genre=" (java.net.URLEncoder/encode genre "UTF-8") "&"))
+                    "offset=" next-offset)]
+     [:div attrs
+      (when has-more
+        [:div {:class ["flex" "justify-center" "mt-4" "pb-2"]}
+         [:button {:hx-get url
+                   :hx-target "#rec-list"
+                   :hx-swap "beforeend"
+                   :class ["text-sm" "text-slate-500" "hover:text-slate-700"
+                           "border" "border-slate-300" "rounded-full"
+                           "px-4" "py-1.5" "cursor-pointer" "transition-colors"
+                           "hover:border-slate-400"]}
+          "載入更多"]])])))
+
+(defn- recommendation-list [recs user]
   (if (seq recs)
-    [:div {:class ["grid" "gap-3"]}
-     (for [m recs]
-       (movie-card m user))]
+    (for [m recs] (movie-card m user))
     [:p {:class ["text-slate-500" "italic"]}
      (if user
        "還沒有推薦電影——先評幾部電影，系統就能找出你的喜好！"
        "暫無熱門電影資料。")]))
 
+(defn recommendation-fragment
+  "HTMX partial response: movie cards + OOB load-more zone update."
+  [recs user has-more genre next-offset]
+  (list
+    (recommendation-list recs user)
+    (load-more-zone has-more genre next-offset true)))
+
 (defn recommendations-div
-  "Recommendations section with manual refresh button."
-  [recs user]
-  [:div
-   (when user
-     [:div {:class ["flex" "justify-end" "mb-3"]}
+  "Recommendations section: genre chips, rec list, load-more zone, refresh button."
+  [all-recs page-recs user has-more next-offset]
+  [:div {:x-data "{ activeGenre: '' }"}
+   [:div {:class ["flex" "flex-wrap" "items-center" "justify-between"
+                  "gap-3" "mb-4"]}
+    (genre-chips all-recs)
+    (when user
       [:button {:hx-get "/recommendations"
                 :hx-target "#rec-list"
                 :hx-swap "innerHTML"
-                :hx-indicator "#refresh-spinner"
+                "@click" "activeGenre = ''"
                 :class ["text-sm" "text-slate-500" "hover:text-slate-700"
-                        "flex" "items-center" "gap-1" "cursor-pointer"]}
-       [:span {:id "refresh-spinner"
-               :class ["htmx-indicator"]} "⟳"]
-       "重新推薦"]])
-   [:div#rec-list
-    (recommendation-list recs user)]])
+                        "flex" "items-center" "gap-1" "cursor-pointer" "shrink-0"]}
+       "⟳ 重新推薦"])]
+   [:div#rec-list {:class ["grid" "gap-3"]}
+    (recommendation-list page-recs user)]
+   (load-more-zone has-more "" next-offset)])
 
 (defn home-page
   "Full home page. Shows top-rated for guests; CF recs for logged-in users."
-  [user recs]
+  [user all-recs page-recs has-more next-offset]
   (base user
     (if user
       (list
         [:h2 {:class ["text-2xl" "font-bold" "mb-4"]} "為你推薦"]
-        (recommendations-div recs user))
+        (recommendations-div all-recs page-recs user has-more next-offset))
       (list
         [:h2 {:class ["text-2xl" "font-bold" "mb-4"]} "熱門電影"]
-        (recommendations-div recs nil)))))
+        (recommendations-div all-recs page-recs nil has-more next-offset)))))
 
 (defn- star-display [n]
   (str (apply str (repeat n "★"))

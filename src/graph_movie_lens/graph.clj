@@ -8,7 +8,7 @@
   (:import [com.ladybugdb Database Connection]))
 
 (def ^:private schema-ddl
-  ["CREATE NODE TABLE IF NOT EXISTS Movie(movie_id STRING, title STRING, PRIMARY KEY(movie_id))"
+  ["CREATE NODE TABLE IF NOT EXISTS Movie(movie_id STRING, title STRING, genres STRING, PRIMARY KEY(movie_id))"
    "CREATE NODE TABLE IF NOT EXISTS User(user_id STRING, PRIMARY KEY(user_id))"
    "CREATE REL TABLE IF NOT EXISTS RATED(FROM User TO Movie, rating INT64)"])
 
@@ -75,4 +75,4 @@
 (defmethod ig/halt-key! ::graph-db
   [_ db]
   (log/info "[GRAPH] Closing LadybugDB")
-  (.close db))
+  (try (.close db) (catch Exception _)))

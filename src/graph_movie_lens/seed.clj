@@ -25,12 +25,23 @@
       (spit path (str row "\n") :append true))
     path))
 
+(def ^:private genre-names
+  ["unknown" "Action" "Adventure" "Animation" "Children's" "Comedy"
+   "Crime" "Documentary" "Drama" "Fantasy" "Film-Noir" "Horror"
+   "Musical" "Mystery" "Romance" "Sci-Fi" "Thriller" "War" "Western"])
+
+(defn- parse-genre-flags [flags]
+  (->> (map-indexed (fn [i f] (when (= f "1") (nth genre-names i nil))) flags)
+       (remove nil?)
+       (remove #(= % "unknown"))
+       (str/join ",")))
+
 (defn- parse-movies []
   (->> (read-latin1-resource "movie-data/u.item")
        (map #(str/split % #"\|"))
-       (filter #(>= (count %) 2))
-       (map (fn [[id title & _]]
-              (str id "," (csv-field title))))))
+       (filter #(>= (count %) 24))
+       (map (fn [[id title _ _ _ & genre-flags]]
+              (str id "," (csv-field title) "," (csv-field (parse-genre-flags genre-flags)))))))
 
 (defn- parse-ratings []
   (->> (read-latin1-resource "movie-data/ua.base")
@@ -46,7 +57,7 @@
         user-ids (distinct (map :user-id ratings))]
     (log/info "[SEED] Writing temp CSVs...")
     (let [movies-csv (write-temp-csv "lbug_movies.csv"
-                                     "movie_id,title"
+                                     "movie_id,title,genres"
                                      (parse-movies))
           users-csv  (write-temp-csv "lbug_users.csv"
                                      "user_id"
