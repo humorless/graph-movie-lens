@@ -24,7 +24,7 @@
        "<-[:RATED]-(neighbor:User) "
        "WHERE neighbor.user_id <> '" uid "' "
        "WITH neighbor, count(m) AS overlap "
-       "ORDER BY overlap DESC LIMIT 50 "
+       "ORDER BY overlap DESC, neighbor.user_id ASC LIMIT 50 "
        "WITH neighbor "
        "MATCH (neighbor)-[r:RATED]->(rec:Movie) "
        "WHERE NOT EXISTS { MATCH (t2:User {user_id: '" uid "'})-[:RATED]->(rec) } "

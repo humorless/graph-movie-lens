@@ -22,14 +22,14 @@
                                     "MATCH (me:User {user_id: 'app_1'})-[:RATED]->(m:Movie)<-[:RATED]-(neighbor:User)
    WHERE neighbor.user_id <> 'app_1'
    WITH neighbor, count(m) AS overlap
-   ORDER BY overlap DESC LIMIT 10
+   ORDER BY overlap DESC, neighbor.user_id ASC LIMIT 10
    RETURN neighbor.user_id AS neighbor, overlap AS common_movies"))
 
 ;; Why did you recommend the movie named 'Balto'?
 (g/with-conn graph-db #(g/run-query %
                                     "MATCH (me:User {user_id: 'app_1'})-[:RATED]->(m:Movie)<-[:RATED]-(neighbor:User)
    WHERE neighbor.user_id <> 'app_1'
-   WITH neighbor, count(m) AS overlap ORDER BY overlap DESC LIMIT 50
+   WITH neighbor, count(m) AS overlap ORDER BY overlap DESC, neighbor.user_id ASC LIMIT 50
    WITH neighbor
    MATCH (neighbor)-[r:RATED]->(rec:Movie)
    WHERE rec.title CONTAINS 'Balto'
